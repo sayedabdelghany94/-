@@ -1,0 +1,133 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRegion(region) {
+      return region in ['ALL', 'CAIRO_GIZA', 'ALEX', 'DELTA', 'UPPER_EGYPT'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+        data.cityRegion is string && isValidRegion(data.cityRegion) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFavorite(data, userId, deviceId) {
+      return data.userId == userId &&
+        data.deviceId == deviceId &&
+        isValidId(deviceId) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPriceAlert(data, userId, deviceId) {
+      return data.userId == userId &&
+        data.deviceId == deviceId &&
+        isValidId(deviceId) &&
+        data.targetPriceEgp is int && data.targetPriceEgp >= 500 && data.targetPriceEgp <= 1000000 &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Private PII user profile (only docId == 'profile' allowed)
+    match /users/{userId}/private/{docId} {
+      allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        docId == 'profile' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'cityRegion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phoneNumber', 'cityRegion', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        docId == 'profile' &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'cityRegion', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+    }
+
+    // Cloud-synced favorites
+    match /users/{userId}/favorites/{deviceId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(deviceId) &&
+        incoming().keys().hasAll(['userId', 'deviceId', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'deviceId', 'createdAt']) &&
+        isValidFavorite(incoming(), userId, deviceId);
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+    }
+
+    // Cloud-synced price alerts
+    match /users/{userId}/price_alerts/{deviceId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(deviceId) &&
+        incoming().keys().hasAll(['userId', 'deviceId', 'targetPriceEgp', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'deviceId', 'targetPriceEgp', 'active', 'createdAt', 'updatedAt']) &&
+        isValidPriceAlert(incoming(), userId, deviceId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(deviceId) &&
+        isValidPriceAlert(incoming(), userId, deviceId) &&
+        incoming().userId == existing().userId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['targetPriceEgp', 'active', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+    }
+
+    // Public read-only catalog price updates (synced by app every 3 hours).
+    // Strictly writable only via Admin SDK / Firebase Console / trusted backend scheduler.
+    match /catalog_prices/{deviceId} {
+      allow get: if isValidId(deviceId);
+      allow list: if true;
+      allow create, update, delete: if false;
+    }
+  }
+}

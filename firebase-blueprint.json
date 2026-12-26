@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile containing contact details (Egyptian phone number, preferred email), display name, and preferred region.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the user profile."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Contact email address for price alerts and account details."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional Egyptian mobile number (e.g. 01012345678)."
+        },
+        "cityRegion": {
+          "type": "string",
+          "enum": ["ALL", "CAIRO_GIZA", "ALEX", "DELTA", "UPPER_EGYPT"],
+          "description": "Preferred Egypt region for store availability filtering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on create/update."
+        }
+      },
+      "required": ["userId", "displayName", "cityRegion", "createdAt", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Device saved to the user's cloud-synced favorites list.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Catalog identifier for the saved electronic device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "deviceId", "createdAt"]
+    },
+    "UserPriceAlert": {
+      "title": "UserPriceAlert",
+      "description": "Cloud-synced target price alert for an electronic device in EGP.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Catalog identifier for the tracked device."
+        },
+        "targetPriceEgp": {
+          "type": "integer",
+          "description": "Target price threshold in Egyptian Pounds (EGP)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the alert is currently active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on create/update."
+        }
+      },
+      "required": ["userId", "deviceId", "targetPriceEgp", "active", "createdAt", "updatedAt"]
+    },
+    "CatalogPrice": {
+      "title": "CatalogPrice",
+      "description": "Public read-only price override record published by backend jobs/admin every 3 hours for a catalog device.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "Catalog identifier matching the document ID."
+        },
+        "offers": {
+          "type": "object",
+          "description": "Map of storeId to latest price in EGP (integer)."
+        },
+        "sourceNote": {
+          "type": "string",
+          "description": "Optional note describing the price update source."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest price refresh."
+        }
+      },
+      "required": ["deviceId", "offers", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private PII profile document (docId = profile) strictly accessible only by the owning user."
+    },
+    "/users/{userId}/favorites/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Cloud-synced favorites subcollection owned by userId."
+    },
+    "/users/{userId}/price_alerts/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserPriceAlert" },
+      "description": "Cloud-synced price alerts subcollection owned by userId."
+    },
+    "/catalog_prices/{deviceId}": {
+      "schema": { "$ref": "#/entities/CatalogPrice" },
+      "description": "Public read-only store price updates synced by the app every 3 hours; writable only by trusted backend/admin."
+    }
+  }
+}
